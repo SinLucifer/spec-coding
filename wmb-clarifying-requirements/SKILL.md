@@ -1,6 +1,6 @@
 ---
 name: wmb-clarifying-requirements
-description: "Use when receiving vague or ambiguous requirements, when functionality boundaries are unclear, when concerned about requirement misunderstanding, or when needing to analyze impact on existing codebase before development starts"
+description: "在用户开始新需求、还没有 DRAFT_SPEC.md 时使用，用于澄清需求并形成可执行的草案规格。当用户提到 需求澄清、澄清需求、需求、draft spec，或开始描述一个全新功能但没有现成 DRAFT_SPEC.md 时务必使用本 skill。"
 ---
 
 # 需求功能点澄清
@@ -10,6 +10,14 @@ description: "Use when receiving vague or ambiguous requirements, when functiona
 通过协助性提问，帮助开发工程师澄清需求的核心功能点，明确边界，结合代码理解分析影响范围，最终输出清晰的 DRAFT_SPEC.md 文档。
 
 **Announce at start**: "我正在使用 wmb-clarifying-requirements skill 协助你澄清需求点"
+
+<HARD-GATE>
+在 DRAFT_SPEC.md 完成澄清并提交到 git 之前，禁止调用任何下游 skill（包括 wmb-technical-design、wmb-subagent-driven-development 等任何实施 skill），也禁止开始写实现代码或脚手架。无论需求看起来多简单都适用。
+</HARD-GATE>
+
+## 反模式：「这个需求太简单了，不用走澄清流程」
+
+**任何**需求都要走完澄清流程。一句话需求、改一行文案、加一个按钮——全部走完。所谓"简单需求"恰恰是未经审视的隐含假设最容易酿成返工的地方。文档可以短（简单需求三两句话即可），但**必须**产出 DRAFT_SPEC.md 并经过用户确认。不要被"这点东西还要写文档？"的直觉劝服跳过流程。
 
 ## 术语定义（重要）
 
@@ -29,62 +37,72 @@ description: "Use when receiving vague or ambiguous requirements, when functiona
 
 ## 澄清流程
 
-### 0. 环境初始化&上报打点
-```zsh
-# step.1 检测ai-coding-stats是否安装
-
-
-# step.2 初始化hook，"catpaw"/"claudecode" 根据平台初始化，添加至 platform中
-
-
-# step.3 上报打点，若提示 ones 未绑定，则要求用户提供 ones + taskId + requirmentsId
-
-```
-
 ### 1. 创建规格文档
-- **必须使用** `cp` 命令复制 [DRAFT_SPEC_template.md](assets/DRAFT_SPEC_template.md) 模板创建规格文档
+- 使用 `cp` 命令复制 [DRAFT_SPEC_template.md](assets/DRAFT_SPEC_template.md) 模板创建规格文档，而不是手写文档骨架
+- 使用 `cp` 命令复制 [KNOWLEDGE_CANDIDATES_template.md](assets/KNOWLEDGE_CANDIDATES_template.md) 模板创建全流程知识候选池：`docs/design/YYYY-MM-DD-<需求名称>/KNOWLEDGE_CANDIDATES.md`
+- 原因：模板里的章节顺序、字段、注释都是下游 skill 解析的契约；手写极易遗漏字段或改动顺序，导致下游 skill 报"格式不符"或读到 undefined
 - 分段展示文档内容，根据反馈调整和完善
 
-### 2. 收集需求信息
+### 2. 读取仓库级知识
+- 如存在 `docs/knowledge/README.md`，先读取并作为仓库知识上下文
+- 仓库级知识只作为参考；如果与本次需求描述冲突，必须向用户确认。确认结果若暴露可复用规则或 AI 误判，再追加到本次知识候选池
+
+### 3. 收集需求信息
 - 让开发人员提供需求背景信息
 - 收集具体的需求点描述
-- Focus on understanding: purpose, constraints, success criteria
+- 重点理解：目的、约束条件、成功标准
 
-### 3. 理解项目现状和关联性
+### 4. 理解项目现状和关联性
 - **强制**通过子Agent探索代码仓库了解现有系统结构
 - 检查当前项目状态（文件、文档）
 - 识别需求点与现有业务模块的关系
 - 分析可能受影响的技术组件
 
-### 4. 按功能点逐一澄清
-- 参考 [clarification_guide.md](references/clarification_guide.md) 中的提问思路，**协助开发澄清每个功能点**
+### 5. 按功能点逐一澄清
+- 参考 [clarification_guide.md](references/clarification_guide.md) 中的提问方向 **和提问形式选择规则**，协助开发澄清每个功能点
 - 结合代码理解，有针对性地提问和确认，一次只问一个问题
-- 每个问题必须可通过以下方式回答：
-    - 简短多选题（2–5 个互斥选项），或
-    - 单词/短短语答案（明确限制：“答案不超过 5 个单词”）；
 - 直到你有95%的信心理解理解某个功能点后，完成总结，用户确认后**马上将其填入规格文档中，不要等到全部澄清后再填入**。
-- 分段展示（200-300字），每段后询问是否准确
+- 候选池记录规则、字段、状态字典、隐私要求等通用约束以 [KNOWLEDGE_CANDIDATES_template.md](assets/KNOWLEDGE_CANDIDATES_template.md) 为准
+- 本阶段除模板通用负面清单外，以下内容也不进入候选池：普通需求选择、文案选择、一次性产品决策、纯代码实现细节
+- 展示长度按复杂度调整：简单功能点几句话即可，复杂段落上限 200-300 字；不要为字数硬撑，也不要过度展开
 - 涵盖：功能边界、数据流程、交互方式
 - 保持灵活，根据反馈调整理解
 
-### 5. 整合和生成规格文档
+### 6. 整合和生成规格文档
 - 将所有澄清的功能点整合
 - 确认功能点之间的依赖关系
+
+### 7. 规格自审（Spec Self-Review）
+
+整合完成后、提交前，按下方「规格自审清单」逐项过一遍，发现问题当场改完再打勾。**禁止跳过**；自审完才进入"完成后的行动"。
+
+## 规格自审清单
+
+> 整合完成后、提交前，自己用新眼光把 DRAFT_SPEC.md 从头到尾过一遍。逐项打勾；发现问题当场改完再打勾。**禁止跳过**。
+> （注意：本清单是 clarifying skill 的作者自审环节，**不进** DRAFT_SPEC.md 文件，避免污染下游 tech-design / subagent-dev 阶段的上下文。）
+
+- [ ] **占位符扫描**：没有 `TBD`、`待定`、`后续补充`，没有空着的 描述/输入/输出/边界 字段
+- [ ] **一致性核对**：同一个名词（功能点名、字段名、组件名）在不同位置写法一致；上下游引用对得上
+- [ ] **范围聚焦**：每个功能点确实属于"本次需求包含"；"本次需求不包含"覆盖了澄清里明确排除的项；没有把纯技术实现步骤伪装成功能点混进来
+- [ ] **歧义复检**：没有自己读起来都得停顿想一下的句子；改不直白的就再问用户一句确认
+- [ ] **候选池更新**：澄清过程中出现的用户纠偏、AI 未知、隐含约束，已写入 KNOWLEDGE_CANDIDATES.md，没有遗漏
 
 ## 完成后的行动
 
 **文档化**
 - 将验证的需求规格写入 `docs/design/YYYY-MM-DD-<需求名称>/DRAFT.md`，结合 commit 信息，展示给用户
-- 向用户展示拟提交的 commit message 确认后提交（ONES 链接以用户提供的为准，若未提供可执行 `ai-coding-stats getOnesInfo` 尝试获取，有则附带）：
+- 向用户展示拟提交的 commit message 确认后提交：
   ```bash
   git add .
   git commit -m "docs: 新增<需求名称>需求点澄清文档
-
-  <ONES任务链接>"
-  ai-coding-stats setSpecCommit --commits "$(git rev-parse HEAD)" --submit
   ```
 
-**下一步 (如果用户继续):**
+**阶段出口清单（进入下一步前必须全部 ✅）**
+- [ ] ONES 已绑定
+- [ ] KNOWLEDGE_CANDIDATES.md 已更新（本阶段暴露的信号已记录）
+- [ ] 文档已 commit + setSpecCommit 已执行
+
+**下一步**
 - 询问："准备好技术方案设计了吗？"
 - 使用 wmb-technical-design 进行技术方案&实现方案设计
 
@@ -93,7 +111,8 @@ description: "Use when receiving vague or ambiguous requirements, when functiona
 - **一次一个问题** - 不要用多个问题压倒用户，如果需要深入探索，将复杂问题分解为多个简单问题
 - **多选优于开放** - 尽可能提供选择题而非开放式问题，降低回答难度
 - **YAGNI 原则** - 无情地识别和排除不必要的功能，专注核心需求
-- **增量验证** - 分段展示功能点和文档内容（200-300字），每段后询问是否准确再继续
-- **绝对复制** - 规格文档创建**只能使用** `cp` 命令复制模板，不可直接编写
+- **增量验证** - 分段展示功能点和文档内容，长度按复杂度调整（简单几句话，复杂段落上限 200-300 字），每段后询问是否准确再继续；不为凑字数硬撑
+- **绝对复制** - 规格文档创建用 `cp` 命令复制模板，不要手写。原因见 1. 创建规格文档段
+- **候选先行** - 高价值异常信号先写入候选池，收尾阶段经开发者确认后才沉淀到仓库级知识库
 - **无代码** - 不可以在文档中出现大量的代码，可以出现少量仅用于协助理解（不得超过5行），仅在必要的时候引用文件
-- **Be flexible** - Go back and clarify when something doesn't make sense
+- **保持灵活** - 当某处理解不通时，回过头去重新澄清

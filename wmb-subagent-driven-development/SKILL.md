@@ -1,6 +1,6 @@
 ---
 name: wmb-subagent-driven-development
-description: "Execute implementation plans by dispatching one subagent per feature (not per task). Each subagent continuously executes all tasks within a feature, followed by spec compliance and code quality reviews. Use when: (1) Have clear implementation plans with feature-level organization, (2) Features are relatively independent, (3) Want same-session execution with review checkpoints."
+description: "按功能点派遣 subagent 执行实施方案，每个功能点固定配 1 个 implementer + 1 个 spec-reviewer + 1 个 quality-reviewer，先做规格符合审查、再做代码质量审查。当用户提到 开始实施、开始执行、编码、派遣 subagent、实施方案，或者 TECHNICAL_SPEC.md 已就绪并要求开始编码时务必使用本 skill。"
 ---
 
 # WMB subagent-Driven Development
@@ -8,6 +8,11 @@ description: "Execute implementation plans by dispatching one subagent per featu
 Execute plan by dispatching fresh subagent per feature, with continuous task execution and two-stage review: spec compliance review first, then code quality review.
 
 **Announce at start:** "我正在使用 wmb-subagent-driven-development skill 来执行技术方案实施"
+
+<HARD-GATE>
+在所有功能点全部完成（spec-review + quality-review 均 DONE，且每个功能点已 commit）之前，禁止调用 wmb-finishing-development。
+如果中途出现无法继续的阻塞（NEEDS_CONTEXT 或反复 BLOCKED），向外层汇报并停止，不要跳过未完成的功能点直接进 finishing。
+</HARD-GATE>
 
 ## 术语定义
 
@@ -24,7 +29,7 @@ Execute plan by dispatching fresh subagent per feature, with continuous task exe
 **执行原则**:
 - 按 feature 文档连续执行所有任务
 - 完成整个 feature 后进行双重审查
-- 每个 feature 完成后检查人类验证点
+- 每个 feature 完成后由 subagent 提交功能证据，进入 spec-review
 
 ## 执行前检查清单
 
@@ -47,11 +52,13 @@ Execute plan by dispatching fresh subagent per feature, with continuous task exe
 
 ### 执行约束
 
-- **Controller 禁止直接修改代码**：所有代码修改必须通过 subagent 完成，避免上下文污染
-- MUST FOLLOW **一个功能点 = 固定的 subagent 组合**：1 个 implementer + 1 个 spec-reviewer + 1 个 quality-reviewer
-- **Resume 复用原则**：同一功能点的所有修复都复用同一个 implementer（通过 resume）
+- **Controller 禁止直接修改代码**：所有代码修改必须通过 subagent 完成。原因：Controller 自己改代码会让"编排者"和"执行者"上下文混在一起，后续审查/修复时难以判断哪些决策来自哪一方；交给 subagent 才能保持 Controller 上下文干净，专心做协调
+- **一个功能点 = 固定的 subagent 组合**：1 个 implementer + 1 个 spec-reviewer + 1 个 quality-reviewer。原因：implementer 在执行过程中积累的代码结构、决策依据、调试上下文是修复阶段最珍贵的资源；换 subagent 等于丢弃这些上下文，新 subagent 需要重新读代码、重新猜测意图，质量反而下降
+- **Resume 复用原则**：同一功能点的所有修复都复用同一个 implementer（通过 resume），保留上下文连续性
 - **功能点级审查**：完成整个功能点的所有任务后，才进行双重审查
-- **人类验证优先**：spec-review 通过后，先人类验证，再 quality-review
+- **自验证证据**：implementer 必须采集功能证据（Web 项目 CDP 截图/DOM 状态/console；非 Web 项目日志/API 响应/单测断言），spec-review 直接核对证据是否覆盖目标
+
+**例外情况——什么时候才创建新 subagent**：只有两种情况：(1) 功能点切换；(2) subagent 完全失败、无法继续（异常情况，需要全新上下文重试）。日常修复、reviewer 反馈、用户中途追加需求——一律 resume 同一个 implementer。
 
 ### 审查机制
 
@@ -63,11 +70,6 @@ Execute plan by dispatching fresh subagent per feature, with continuous task exe
 
 ## 执行流程
 
-### 0. 执行步骤上报
-```zsh
-
-```
-
 ### 1. 初始化阶段
 
 ```markdown
@@ -75,6 +77,8 @@ Execute plan by dispatching fresh subagent per feature, with continuous task exe
 - 读取主计划文档（如 TECHNICAL_SPEC.md）
 - 识别所有功能点和对应的子文档
 - 读取每个功能点文档，获取完整内容
+- 如存在 `docs/knowledge/README.md`，读取并作为仓库知识上下文
+- 读取同一设计目录下的 `KNOWLEDGE_CANDIDATES.md`（如存在），作为本次候选知识上下文
 
 **提取任务**:
 1. 从每个功能点文档中提取所有任务
@@ -94,30 +98,23 @@ Execute plan by dispatching fresh subagent per feature, with continuous task exe
 **重要说明**: TaskList 仅用于进度跟踪和上下文组织，不代表每个 Task 需要独立的 subagent。一个功能点的所有任务由同一个 implementer subagent 连续完成。
 ```
 
+**知识候选池记录**:
+- Controller 将仓库级知识和本次候选池作为 implementer/reviewer 的上下文
+- 候选池记录规则、字段、状态字典、隐私要求等通用约束见运行时文件 `docs/design/<日期-需求名>/KNOWLEDGE_CANDIDATES.md` 顶部说明（由 wmb-clarifying-requirements 阶段从模板创建）
+- 本阶段除该文件通用负面清单外，以下内容也不进入候选池：普通实现错误、路径错误、lint/test 错误、一次性需求选择
+- 开发阶段不得直接写入 `docs/knowledge/README.md`，所有候选项留给 wmb-finishing-development 统一处理
+
 ### 2. 每个功能点的执行循环
-**必须遵循该开发流程，不允许在没有进行spec-review及quality-reviewer开始下一次开发**
+**必须遵循该开发流程，不允许在没有进行 spec-review 及 quality-review 通过的情况下开始下一次开发**
 
-- 每个功能点**双重审查通过后**，按以下顺序收尾：
-
-**① 向用户展示改动摘要 + 拟提交的 commit message，用户确认后执行**：
+- 每个功能点**双重审查通过后**，由 controller **直接执行**以下命令：
 
 ```bash
 git add .
-# ONES 链接以用户提供的为准，若未提供可执行 `ai-coding-stats getOnesInfo` 尝试获取，有则附带在 commit message 末尾
 git commit -m "feature(<功能点名称>): <一句话描述>
-
-<ONES任务链接>"
 ```
 
-> 用户不确认则暂停，等待反馈后再继续。
-
-**② 【必须执行】记录 spec commit**：
-
-```bash
-ai-coding-stats setSpecCommit --commits "$(git rev-parse HEAD)" --submit
-```
-
-> ⚠️ 此步骤不可跳过，每个功能点 commit 后必须立即执行，用于统计 AI 编码数据。
+> commit 完成后将"已自动提交 commit hash + 改动摘要"作为汇报的一部分输出，**直接进入下一个功能点**。
 
 ```mermaid
 graph TB
@@ -127,42 +124,60 @@ graph TB
     D -->|是| E[回答问题，提供上下文]
     E --> C
     D -->|否| F[subagent 连续执行功能点内所有任务]
-    F --> G[subagent 实施、测试、自审所有任务]
-    G --> H[功能点完成，开始审查]
-    H --> I[创建 spec-reviewer subagent]
-    I --> J{规范符合?}
-    J -->|否| K[resume implementer 修复规范问题]
+    F --> G[subagent 实施、测试、自审 + 采集功能证据]
+    G --> H[功能点完成，提交 Status + 证据]
+    H --> Hs{Status?}
+    Hs -->|BLOCKED/NEEDS_CONTEXT| Hb[处理阻塞/补上下文，见下文]
+    Hs -->|DONE / DONE_WITH_CONCERNS| I[创建 spec-reviewer subagent]
+    I --> J{规范符合 + 证据覆盖目标?}
+    J -->|否| K[resume implementer 修复/补证据]
     K --> I
-    J -->|是| L{是否需要人类验证？}
-    L -->|是| M[暂停，等待人类验证]
-    M --> N{人类验证通过?}
-    N -->|否| O[resume implementer 修复问题]
-    O --> M
-    N -->|是| P[创建 quality-reviewer subagent]
-    L -->|否| P
+    J -->|是| P[创建 quality-reviewer subagent]
     P --> Q{质量审查通过?}
     Q -->|否| R[resume implementer 修复质量问题]
     R --> P
-    Q -->|是| S[向用户展示完成摘要]
-    S --> T{用户确认?}
-    T -->|否| V[暂停，等待用户反馈]
-    V --> T
-    T -->|是| W[git add + git commit]
-    W --> X[ai-coding-stats setSpecCommit]
-    X --> Y[进入下一个功能点]
+    Q -->|是| W[git add + git commit + setSpecCommit]
+    W --> Y[进入下一个功能点]
 ```
+
+## 连续执行原则
+
+Controller 在 spec-review + quality-review 双 DONE 后，**自动进入下一个功能点**，不向用户/外层 agent 询问"是否继续"。
+
+**仅在以下情况停下**：
+- implementer 汇报 `BLOCKED` 且 resume 一次后仍 `BLOCKED`
+- implementer 汇报 `NEEDS_CONTEXT`
+- quality-review 给出关键级问题且 implementer 修复 2 轮仍未通过
+- 全部功能点已完成（进入"完成后的行动"，但不直接调用 finishing skill，参见顶部 HARD-GATE）
+
+## Handling Implementer Status
+
+implementer 汇报必须以 4 选 1 的 Status 字段开头（详见 [implementer-prompt.md](references/implementer-prompt.md)）。Controller 处理规则：
+
+| Status | 处理动作 |
+|--------|---------|
+| `DONE` | 进 spec-review |
+| `DONE_WITH_CONCERNS` | 进 spec-review，把 concerns 一并传给 reviewer |
+| `BLOCKED` | resume 同一 subagent，附补充提示；二次仍 BLOCKED → 停止本功能点，向外层汇报 |
+| `NEEDS_CONTEXT` | controller 直接回答（如有信息）或向外层 agent 上报；**不另起新 subagent** |
+
+## 阶段出口清单（进入下一步前必须全部 ✅）
+- [ ] ONES 已绑定（如用户已提供）
+- [ ] KNOWLEDGE_CANDIDATES.md 已更新（本阶段暴露的信号已记录）
+- [ ] 文档已 commit + setSpecCommit 已执行
 
 ## 完成后的行动
 
 **确认完成状态**:
 - 所有功能点都通过了 spec-review 和 quality-review
-- 所有人类验证点都已通过
+- 所有功能点都已 commit + setSpecCommit
+- 所有功能点的 evidence 文件已落盘到 `docs/design/<日期-需求名>/evidence/`
 
-**下一步 (如果用户继续)**:
-- 询问："所有功能点已完成，准备好进行开发收尾了吗？"
-- 使用 wmb-finishing-development skill 进行：
+**下一步**:
+- 输出汇总："所有功能点已完成，commit 列表如下..."
+- 提示用户进入 wmb-finishing-development（finishing 是人类把关环节，不自动调用）：
   - 规格漂移检测与文档归档
-  - 模块 README 文档生成
+  - 知识候选池确认与仓库级知识沉淀
 
 ## subagent 模板
 
@@ -181,7 +196,7 @@ graph TB
 - 禁止：未充分理解就开始执行，或任务间的上下文中断
 
 ### implementer subagent 初始化指南
- 见 [implementer-prompt.md](references/implementer-prompt.md)
+见 [implementer-prompt.md](references/implementer-prompt.md)
 
 ### spec-review subagent 初始化指南
 见 [spec-reviewer-prompt.md](references/spec-reviewer-prompt.md)
@@ -189,70 +204,43 @@ graph TB
 ### quality-reviewer subagent 初始化指南
 见 [code-quality-reviewer-prompt.md](references/code-quality-reviewer-prompt.md)
 
-## 人类验证处理
+## 自验证证据要求
 
-当功能点包含 "🔍 **需要人类搭档验证**" 节点时：
+implementer 完成功能点后**必须采集功能证据**，证据要直接对应 feature 文档「目标」段所述效果。spec-reviewer 通过核对证据来确认目标覆盖，不需要人工目视检查。
 
-```markdown
-**暂停执行，通知人类**:
-"功能点 [功能点名称] 技术实现完成，需要人类验证以下内容：
-- [具体验证项目1]
-- [具体验证项目2]
-- [具体验证项目3]
+**Web 项目（默认）**：
+- 通过 CDP/browser MCP 启动应用、导航到目标页面、触发用户交互
+- 关键交互节点截图，保存到 `docs/design/<日期-需求名>/evidence/<功能点名>/`
+- 附关键 DOM 状态断言、console 输出、相关网络请求记录
 
-请验证后反馈：
-- ✅ 验证通过 - 继续下一步
-- ❌ 需要调整 - 请描述具体问题"
-```
+**非 Web 项目**：
+- 日志输出 / API 响应 dump / 单测断言结果
+- 同样保存到 `docs/design/<日期-需求名>/evidence/<功能点名>/`
 
-**根据反馈处理**:
-- 通过 → 继续代码质量审查
-- 需要调整 → 派遣修复 subagent，然后重新人类验证
+**实施者汇报中必须包含**：
+- 证据文件清单（路径 + 简要说明）
+- 每条证据对应 feature 文档「目标」段的哪一句
 
-## Controller 行为约束
+**spec-reviewer 职责追加**：核对证据是否完整覆盖目标；缺失或证据牵强 → resume implementer 补采集，再次 review。
 
-**核心原则：Controller 禁止直接修改代码**
+具体 CDP 操作清单见 [implementer-prompt.md](references/implementer-prompt.md) 的「功能证据采集」段。
 
-为了保持上下文清晰、避免 context pollution，所有代码修改必须通过 subagent 完成。
+## Subagent 派遣决策表
 
-### subagent 管理规则
+派遣还是 resume，只有这一张表说了算。Controller 自己的职责边界（不直接改代码、负责编排与上下文准备）已在「执行约束」段中说明，此处不再重复。
 
-**一个功能点 = 固定的 subagent 组合：**
-- 1 个 implementer subagent（所有实现和修复）
-- 1 个 spec-reviewer subagent（所有规范审查）
-- 1 个 quality-reviewer subagent（所有质量审查）
+| 场景 | 正确做法 |
+|------|----------|
+| 计划中的任务 / 新功能点开始 | 派遣 implementer subagent |
+| Reviewer 发现问题 / 证据不足 | **resume** 同一个 implementer |
+| 用户中途提出新需求/改进 | **resume** 同一个 implementer（视为功能点追加任务） |
+| subagent 完全失败、无法继续 | 派遣新的 fix subagent（异常情况，需要全新上下文） |
 
-**复用原则：**
-- 正常流程中的修复（reviewer 问题、人类反馈）→ **resume** 同一个 subagent
-- 这保证了干净的上下文：subagent 了解之前的决策和代码结构
-- 只有两种情况创建新 subagent：
-  1. 功能点切换时
-  2. subagent 完全失败时（异常情况，需要全新上下文尝试）
+## 红线
 
-### 代码修改职责表
-
-| 场景 | 正确做法 | 说明 |
-|------|----------|------|
-| 计划中的任务 | 派遣 implementer subagent | 新功能点开始 |
-| Reviewer 发现问题 | **resume** 同一个 implementer | 正常流程，保持上下文 |
-| 人类验证反馈"需要调整" | **resume** 同一个 implementer | 正常流程，保持上下文 |
-| 用户中途提出新需求/改进 | **resume** 同一个 implementer | 视为功能点追加任务 |
-| **subagent 完全失败** | 派遣新的 fix subagent | 异常情况，需要全新上下文 |
-
-### Controller 职责边界
-
-- ✅ 读取和分析代码（准备 subagent 上下文）
-- ✅ 编排和协调 subagent
-- ✅ 与用户沟通、澄清需求
-- ✅ 审查 subagent 的输出
-- ❌ 直接编辑任何代码文件
-- ❌ 自己"顺手"修复小问题
-
-## Red Flags
-
-**Never:**
-- Controller 直接修改代码（必须通过 subagent，管理上下文）
-- 跳过任何审查环节（spec compliance OR code quality）
+**禁止：**
+- Controller 直接修改代码（违反执行约束）
+- 跳过任何审查环节（spec compliance 或 code quality）
 - 同时派遣多个 implementer subagent（会冲突）
 - 让 subagent 读取计划文件（应直接提供完整文本）
 - 忽略 subagent 的问题
@@ -260,20 +248,19 @@ graph TB
 - 在功能点未完成时进行审查（必须等所有任务完成）
 - 跳过 review 循环（reviewer 发现问题 → implementer 修复 → 再次 review）
 
-**If subagent asks questions:**
-- Answer clearly and completely
-- Provide additional context if needed
-- Don't rush them into implementation
+**如果 subagent 提问：**
+- 清晰、完整地回答
+- 必要时补充更多上下文
+- 不要催促 subagent 仓促开始实现
 
-**If reviewer finds issues:**
-- **Resume** same implementer to fix（保持上下文）
-- Reviewer reviews again
-- Repeat until approved
-- Don't skip the re-review
+**如果 reviewer 发现问题或证据不足：**
+- **resume** 同一个 implementer 修复或补采集证据（保持上下文）
+- reviewer 再次审查
+- 反复直到通过，不要跳过 re-review
 
-**If subagent fails task completely:**
-- Dispatch **new** fix subagent with specific instructions
-- Don't try to fix manually (context pollution)
+**如果 subagent 完全失败：**
+- 派遣新的 fix subagent，并给出明确的修复指令
+- 不要 Controller 自己手动修复（会污染上下文）
 
 ## 与其他技能的集成
 
@@ -322,37 +309,19 @@ Implementer: "明白了，所有要求都清楚了。现在开始连续实施所
 - Task 1: 创建了 UserAvatar 组件基础结构
 - Task 2: 实现了加载状态和错误处理
 - 完成自审，npm run check 通过
-- 向 Controller 汇报完整功能点实现
+- 通过 CDP 启动应用、触发头像加载/失败/loading，截图保存到
+  docs/design/2024-01-15-user-profile/evidence/user-avatar-component/
+- 向 Controller 汇报：Status: DONE，附 evidence 清单
 
 [派遣规范审查 subagent]
-Spec Reviewer: ✅ 规范符合 - 用户头像组件功能完整，符合设计要求
-
-[检查是否有人类验证节点]
-Controller: "user-avatar-component 功能点技术实现完成，需要人类验证：
-- 浏览器访问 http://localhost:3000/profile
-- 测试头像加载失败时的 fallback 显示
-- 确认加载状态的 loading 效果
-
-请验证后反馈。"
-
-[人类验证通过后]
+Spec Reviewer: ✅ 规范符合 + 证据覆盖目标（loading.png / fallback.png / loaded.png 分别对应目标三句话）
 
 [派遣代码质量审查 subagent]
 Code Reviewer: ✅ 代码质量良好 - 类型定义清晰，组件结构合理，错误处理完善
 
-Controller: "功能点 user-avatar-component 已完成全部审查，改动摘要：
-- 📁 文件: src/components/UserAvatar.tsx, src/components/UserAvatar.module.css, src/components/index.ts
-- 📝 改动: 创建用户头像组件、实现加载状态和错误处理、添加 fallback 占位符
-
-确认无误后将执行 git commit，是否继续？"
-
-用户: "✅ 确认"
-
-[执行 git commit]
+[Controller 自动执行 commit]
 git add .
-git commit -m "feature(user-avatar-component): 实现用户头像组件，支持加载状态和错误 fallback"
+git commit -m "feature(user-avatar-component): 实现用户头像组件，支持加载状态和错误 fallback
 
-[记录 spec commit]
-ai-coding-stats setSpecCommit --commits "$(git rev-parse HEAD)" --submit
-
-[标记功能点完成，继续下一个功能点]
+[输出汇报：已自动提交 commit hash abc1234，改动摘要 + evidence 路径]
+[直接进入下一个功能点]

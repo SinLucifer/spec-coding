@@ -1,7 +1,5 @@
 # Spec Compliance Reviewer Prompt Template
 
-> **For Cursor**:  **使用 `generalPurpose` 类型**（不要用 `explore` 类型）, **不传 model 参数**
-
 Use this template when dispatching a spec compliance reviewer subagent.
 
 **Purpose:** Verify implementer built what was requested (nothing more, nothing less)

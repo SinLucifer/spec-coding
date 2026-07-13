@@ -1,6 +1,6 @@
 ---
 name: wmb-technical-design
-description: "Use when requirements are clarified but implementation approach is unclear, need to break down complex features before coding, or must create technical specifications for team collaboration"
+description: "在需求已经澄清但实现方案还不清晰时使用，把 DRAFT_SPEC 拆解为可实施的技术方案与功能点文档。当用户提到 技术方案、技术设计、方案设计、拆解、实施计划，或者已有 DRAFT_SPEC.md 但还没有 TECHNICAL_SPEC.md 时务必使用本 skill。"
 ---
 
 # 技术方案设计
@@ -13,6 +13,10 @@ description: "Use when requirements are clarified but implementation approach is
 
 **Save to:** `docs/design/YYYY-MM-DD-<需求名称>/TECHNICAL_SPEC.md`
 
+<HARD-GATE>
+在 TECHNICAL_SPEC.md（含所有 feature/*.md）完成自审并提交到 git 之前，禁止调用任何下游 skill（包括 wmb-subagent-driven-development 等任何实施 skill），也禁止开始写实现代码或脚手架。无论方案看起来多简单都适用。
+</HARD-GATE>
+
 ## 术语定义
 
 | 术语 | 定义 | 对应产物 |
@@ -23,22 +27,20 @@ description: "Use when requirements are clarified but implementation approach is
 **从 DRAFT.md 接收功能点时**：
 - 验证每个功能点是否符合"独立交付价值"标准
 - 如发现 DRAFT 中的"功能点"实际是同一模块的不同方面，应合并处理
-- 合并后的功能点对应一个 feature 文件，原来的"功能点"变为该文件中的任务
+- 合并后的功能点对应一个 feature 文件，合并前的"功能点"在新结构下变为 feature 文件中的任务
 
 ## 设计流程
 
-### 0. 执行步骤上报
-```zsh
-
-```
-
 ### 1. 创建模板文件
 - 确认需求来源：询问是否有 DRAFT_SPEC.md 或其他需求文档
-- **必须使用**`cp`命令复制 [TECHNICAL_SPEC_template.md](assets/TECHNICAL_SPEC_template.md) 模板**创建主文档并进行写入，严格按照文档格式填充**
+- 使用 `cp` 命令复制 [TECHNICAL_SPEC_template.md](assets/TECHNICAL_SPEC_template.md) 模板创建主文档，严格按照文档格式填充，不要手写文档骨架
+- 原因：模板里的章节顺序、字段、注释都是下游 skill 解析的契约；手写极易遗漏字段或改动顺序，导致下游 skill 读到不完整结构
 - 创建文档目录结构
 
 ### 2. 代码仓库分析和初步设计
 - 必须先完成第一步创建模板，才可以进行仓库分析
+- 如存在 `docs/knowledge/README.md`，先读取并作为仓库知识上下文
+- 读取同一设计目录下的 `KNOWLEDGE_CANDIDATES.md`；如不存在，继续技术方案设计，不阻塞流程
 - **For Claude Code:** 使用find命令协助你检索，项目中若存在 `.cursor/rules` 文件夹，遵循里面的规则
 - **必须**使用 subAgent 探索现有代码结构和技术栈
 - 分析每个功能点与现有系统的关系
@@ -54,7 +56,7 @@ description: "Use when requirements are clarified but implementation approach is
 
 **针对每个功能点，严格按以下顺序执行**：
 
-1. **创建子文档**：**必须使用**`cp`命令 [feature_template.md](assets/feature_template.md) 创建功能子文档
+1. **创建子文档**：使用 `cp` 命令复制 [feature_template.md](assets/feature_template.md) 创建功能子文档（同样不要手写，原因见 1. 创建模板文件段）
 
 2. **代码分析**：分析现有代码，形成初步方案思路
 
@@ -73,6 +75,8 @@ description: "Use when requirements are clarified but implementation approach is
 5. **编写文档**：用户确认后再编写文档，遵循 DRY, YAGNI 原则，文档是给下一位同事看的，他只能看懂当前的格式，改了之后系统会异常，如果某环节没有备注无即可，不要删除章节
    - 直到你有95%的信心理解某个功能点后，编写文档
    - 不要一次性完成编写，可以分段写，严格按照文档格式填充
+   - 候选池记录规则、字段、状态字典、隐私要求等通用约束见运行时文件 `docs/design/<日期-需求名>/KNOWLEDGE_CANDIDATES.md` 顶部说明（由 wmb-clarifying-requirements 阶段从模板创建）
+   - 本阶段除该文件通用负面清单外，以下内容也不进入候选池：普通技术选型确认、一次性产品决策、纯代码实现细节
    - **Skill 优先**：如果功能点可用现有 skill 实现，直接引用 skill 名称，不要重复编写实现细节
      - 正确：`使用 wmb-xxx skill 完成此功能点`
      - 错误：把 skill 的步骤复制/改写到文档中
@@ -85,7 +89,25 @@ description: "Use when requirements are clarified but implementation approach is
 - 识别和解决潜在冲突（命名冲突、架构不一致、实施顺序依赖）
 - 验证技术选型和架构模式的一致性
 - 优化整体架构和实施顺序
+- 按下方「方案自审清单」逐项过一遍，发现问题当场改完再打勾，**禁止跳过**
 - 最终整合提交完整技术方案
+
+## 方案自审清单
+
+> 整合完成、commit 之前，把 TECHNICAL_SPEC.md 和所有 feature/*.md 从头到尾过一遍。逐项打勾；发现问题当场改完再打勾。**禁止跳过**。
+> （注意：本清单是 technical-design skill 的作者自审环节，**不进** TECHNICAL_SPEC.md / feature/*.md 文件，避免污染下游 subagent 实施时的上下文。）
+
+- [ ] **覆盖**：DRAFT_SPEC 里每个功能点都有对应 feature 文件，没有遗漏
+- [ ] **占位符扫描**：方案中没有出现以下任一禁用词/模式——
+    - `TBD` / `待定` / `后续补充` / 空着的实现/验证字段
+    - "类似任务 N"（应重新写出代码，因 subagent 可能跳读）
+    - "添加适当错误处理"（应给出具体处理方式）
+    - "处理边界情况"（应列出具体边界）
+    - 不带实际代码的"写测试"
+    - 引用了未在任何任务中定义的 type / function / method
+- [ ] **名称一致性**：feature 名、文件路径、方法名、type 名跨段落/跨任务一致（如任务 3 用 `clearLayers()`，任务 7 不能改成 `clearFullLayers()`）
+- [ ] **Buildability**：一个不知情的同事拿到这份方案，能否照着走完不卡壳
+- [ ] **候选池更新**：澄清过程中出现的用户纠偏、AI 未知、隐含约束，已写入 KNOWLEDGE_CANDIDATES.md，没有遗漏
 
 ## 核心原则
 
@@ -94,7 +116,8 @@ description: "Use when requirements are clarified but implementation approach is
 - **Skill 优先**: 功能点能用 skill 实现就直接引用，不要重复编写 skill 已有的内容
 - **精确路径**: 明确具体的文件路径和命令
 - **DRY, YAGNI**: 方案保持简洁，避免重复和过度设计
-- **绝对复制**: 模板创建场景**只能使用** `cp` 命令，不可直接编写
+- **绝对复制**: 模板创建场景用 `cp` 命令，不要手写，原因见 1. 创建模板文件段
+- **候选先行**: 设计阶段的 AI 提问和开发者回答先写入候选池，收尾阶段再确认是否沉淀
 - **分步编写**：渐进式编写文档，不要一次性完成
 
 ## 交付物
@@ -126,24 +149,25 @@ description: "Use when requirements are clarified but implementation approach is
 - `path/to/file2.ts` - [修改内容]
 ```
 
-展示时附带拟提交的 commit message，用户一并确认后提交。
+用户确认方案摘要后直接进入提交步骤，无需对 commit message 再次确认。
 
 ---
 
 ## 方案提交
 
-用户确认方案摘要后，**立即提交技术方案文档到 git**：
+方案摘要确认后，**直接执行**以下提交命令：
 
 ```bash
 git add docs/design/YYYY-MM-DD-<功能名称>/
-# ONES 链接以用户提供的为准，若未提供可执行 `ai-coding-stats getOnesInfo` 尝试获取，有则附带在 commit message 末尾
 git commit -m "docs: <功能名称>技术方案设计
-
-<ONES任务链接>"
-ai-coding-stats setSpecCommit --commits "$(git rev-parse HEAD)" --submit
 ```
 
 ---
+
+## 阶段出口清单（进入下一步前必须全部 ✅）
+- [ ] ONES 已绑定（如用户已提供）
+- [ ] KNOWLEDGE_CANDIDATES.md 已更新（本阶段暴露的信号已记录）
+- [ ] 文档已 commit + setSpecCommit 已执行
 
 ## 执行交接
 
@@ -152,8 +176,4 @@ ai-coding-stats setSpecCommit --commits "$(git rev-parse HEAD)" --submit
 **"技术方案已保存到 `docs/design/YYYY-MM-DD-<功能名称>/TECHNICAL_SPEC.md`。准备好开始实施了吗？"**
 
 **如果用户确认开始：**
-- **必须使用子技能:** wmb-subagent-driven-development-每个任务分派独立子代理，任务间人工审核，快速迭代
-- 在当前会话继续
-- 每个功能点使用独立 subagent
-- 双重审查（规范符合 + 代码质量）
-- 如果当前是在 **CatPaw** 的执行环境中，则要求用户确保已启用「设置-chat-任务子代理」
+使用 wmb-subagent-driven-development 进入开发阶段
